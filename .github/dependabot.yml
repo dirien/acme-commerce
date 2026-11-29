@@ -1,0 +1,30 @@
+# Dependabot keeps Go modules, Docker base images and GitHub Actions current.
+# Its PRs go through the same `make check` gate as everyone else's.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /pkg/httpx
+      - /services/inventory
+      - /services/orders
+      - /test/e2e
+    schedule:
+      interval: daily
+    labels: [dependencies]
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /services/inventory
+      - /services/orders
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [dependencies]
