@@ -1,0 +1,6 @@
+[
+  {"sku": "ACME-ANVIL", "name": "Anvil, 100 lb", "price_cents": 12999, "stock": 25},
+  {"sku": "ACME-ROCKET", "name": "Rocket skates", "price_cents": 34900, "stock": 8},
+  {"sku": "ACME-MAGNET", "name": "Giant magnet", "price_cents": 4599, "stock": 40},
+  {"sku": "ACME-TNT", "name": "Dynamite kit", "price_cents": 1999, "stock": 0}
+]

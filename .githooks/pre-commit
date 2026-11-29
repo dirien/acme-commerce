@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Back-pressure: nothing gets committed that fails generation, lint or tests.
+# Enable with `make hooks`. There is no bypass for agents: do not use --no-verify.
+set -euo pipefail
+make check

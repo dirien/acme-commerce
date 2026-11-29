@@ -1,0 +1,8 @@
+go 1.26.0
+
+use (
+	./pkg/httpx
+	./services/inventory
+	./services/orders
+	./test/e2e
+)

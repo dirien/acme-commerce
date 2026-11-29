@@ -1,0 +1,93 @@
+openapi: 3.0.3
+info:
+  title: Acme Inventory API
+  version: 1.0.0
+  description: Product catalog and stock reservations.
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /products:
+    get:
+      operationId: listProducts
+      responses:
+        "200":
+          description: All products, sorted by SKU.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
+  /products/{sku}:
+    get:
+      operationId: getProduct
+      parameters:
+        - { name: sku, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404":
+          description: Unknown SKU.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /reservations:
+    post:
+      operationId: createReservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationRequest" }
+      responses:
+        "201":
+          description: Stock reserved; returns the product with its new stock.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404":
+          description: Unknown SKU.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Not enough stock.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string }
+        service: { type: string }
+    Product:
+      type: object
+      required: [sku, name, price_cents, stock]
+      properties:
+        sku: { type: string }
+        name: { type: string }
+        price_cents: { type: integer }
+        stock: { type: integer }
+    ReservationRequest:
+      type: object
+      required: [sku, quantity]
+      properties:
+        sku: { type: string }
+        quantity: { type: integer }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
