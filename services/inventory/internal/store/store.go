@@ -69,12 +69,13 @@ func (s *Store) Get(sku string) (api.Product, error) {
 	return *product, nil
 }
 
-// Reserve takes qty units of sku out of stock.
+// Reserve takes qty units of sku out of stock. The stock check and the
+// decrement happen under one lock so concurrent callers cannot oversell.
 func (s *Store) Reserve(sku string, qty int) (api.Product, error) {
-	s.mu.RLock()
-	product, ok := s.products[sku]
-	s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
+	product, ok := s.products[sku]
 	if !ok {
 		return api.Product{}, ErrNotFound
 	}
