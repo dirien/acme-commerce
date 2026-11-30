@@ -28,6 +28,7 @@ const (
 	idleTimeout       = 60 * time.Second
 	contentTypeJSON   = "application/json"
 	headerContentType = "Content-Type"
+	headerServer      = "Server"
 )
 
 type statusRecorder struct {
@@ -39,6 +40,16 @@ type statusRecorder struct {
 func (rec *statusRecorder) WriteHeader(code int) {
 	rec.status = code
 	rec.ResponseWriter.WriteHeader(code)
+}
+
+// ServerHeader sets the Server response header to name on every response. It
+// sets the header before next runs, so it is present whatever status next
+// writes. Wrap the outermost handler so routing and validation errors carry it.
+func ServerHeader(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(headerServer, name)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Logging logs method, path, status and duration for every request.
