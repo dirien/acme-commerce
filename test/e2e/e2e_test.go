@@ -123,3 +123,30 @@ func TestServicesPublishOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// Every response names the service that produced it.
+func TestServicesSetServerHeader(t *testing.T) {
+	t.Parallel()
+
+	cfg := load(t)
+
+	tests := map[string]string{
+		cfg.InventoryURL: "acme-inventory",
+		cfg.OrdersURL:    "acme-orders",
+	}
+
+	for base, want := range tests {
+		t.Run(want, func(t *testing.T) {
+			t.Parallel()
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/openapi.json", http.NoBody)
+			require.NoError(t, err)
+
+			res, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			require.NoError(t, res.Body.Close())
+
+			assert.Equal(t, want, res.Header.Get("Server"))
+		})
+	}
+}
