@@ -13,6 +13,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The order with the given ID.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "404":
+          description: Order not found.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /orders:
     get:
       operationId: listOrders
