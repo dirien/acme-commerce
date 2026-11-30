@@ -59,6 +59,9 @@ type ServerInterface interface {
 	// (GET /products/{sku})
 	GetProduct(w http.ResponseWriter, r *http.Request, sku string)
 
+	// (GET /readyz)
+	GetReady(w http.ResponseWriter, r *http.Request)
+
 	// (POST /reservations)
 	CreateReservation(w http.ResponseWriter, r *http.Request)
 }
@@ -78,6 +81,11 @@ func (_ Unimplemented) ListProducts(w http.ResponseWriter, r *http.Request) {
 
 // (GET /products/{sku})
 func (_ Unimplemented) GetProduct(w http.ResponseWriter, r *http.Request, sku string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /readyz)
+func (_ Unimplemented) GetReady(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -140,6 +148,20 @@ func (siw *ServerInterfaceWrapper) GetProduct(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetProduct(w, r, sku)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReady operation middleware
+func (siw *ServerInterfaceWrapper) GetReady(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReady(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -281,6 +303,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/healthz", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/readyz", wrapper.GetReady)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/products", wrapper.ListProducts)
 	})
 	r.Group(func(r chi.Router) {
@@ -371,6 +396,27 @@ func (response GetProduct404JSONResponse) VisitGetProductResponse(w http.Respons
 	return err
 }
 
+type GetReadyRequestObject struct {
+}
+
+type GetReadyResponseObject interface {
+	VisitGetReadyResponse(w http.ResponseWriter) error
+}
+
+type GetReady200JSONResponse Health
+
+func (response GetReady200JSONResponse) VisitGetReadyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateReservationRequestObject struct {
 	Body *CreateReservationJSONRequestBody
 }
@@ -432,6 +478,9 @@ type StrictServerInterface interface {
 
 	// (GET /products/{sku})
 	GetProduct(ctx context.Context, request GetProductRequestObject) (GetProductResponseObject, error)
+
+	// (GET /readyz)
+	GetReady(ctx context.Context, request GetReadyRequestObject) (GetReadyResponseObject, error)
 
 	// (POST /reservations)
 	CreateReservation(ctx context.Context, request CreateReservationRequestObject) (CreateReservationResponseObject, error)
@@ -553,6 +602,30 @@ func (sh *strictHandler) GetProduct(w http.ResponseWriter, r *http.Request, sku 
 	}
 }
 
+// GetReady operation middleware
+func (sh *strictHandler) GetReady(w http.ResponseWriter, r *http.Request) {
+	var request GetReadyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetReady(ctx, request.(GetReadyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReady")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReadyResponseObject); ok {
+		if err := validResponse.VisitGetReadyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateReservation operation middleware
 func (sh *strictHandler) CreateReservation(w http.ResponseWriter, r *http.Request) {
 	var request CreateReservationRequestObject
@@ -589,16 +662,17 @@ func (sh *strictHandler) CreateReservation(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"xFRfT9swEP8q1m2PUVIGL8ue2DRtaNOEYDwhNBnnaExbO9xdQFmV7z7ZSdpCwtA02PpSK7bv9+98azB+",
-	"VXmHThjyNbApcaXj8iORp7CoyFdIYjF+xuGzNBVCDixk3RzaNgHCm9oSFpCf98cukuGYv7xGI9Am8Bn1",
-	"UspxYUa6tQYnSifAoqXmp1H7c8mm2BSBY/JFbWTMwOnVNHxF1uAPM5jU71snOEeK/Bb1I7y9WUxdech7",
-	"UUPS4d9HG0pM6TjBoFKL9e4Eb2rkCUk3tXZipfkT2pPcNoXGTMIF6658KFUgG7JV4AT54LQyWvTSz5V2",
-	"hYp6FG25cwoJiJVlqHloVqiO3C068dSow+MjSOAWibuCe+ksnQXmvkKnKws57KezdD+4pqWMkrMyNtjP",
-	"sJ5j9CQ4ErGOCsjhE0rfg0EoV95xZ9ab2Sz8Ge8EXbyoq2ppTbyaXbN32ycSVq8JryCHV9n2DWXdLmc9",
-	"QjTnvimnXWsqy6pj2qThWJtAVnV+8aPUv1qW4+HQX7K3git+SkYPBu0mdU2kmyldh8ulGgQkij0JFuqy",
-	"UadfzkYCszUv6vZ3CQ3AIVjSKxQkhvx8DTZghbCHB5P3HbrtWaEakx2lD/v74gVz3xg2Nuh7iYNBaTD0",
-	"YHbwbLDdsJ4APXML5+/cvRR2H18cGZ4nQvhAqAV3hkzvMbK890XzbNQnxljbtg/zbEeZ7f2LzE53phUW",
-	"7xSh1ORYyTZLdWelVFZYObzrxtv/ijeAvn150G9eFDpfz8uN3Pj7NQA=",
+	"xFTNTtwwEH4Va9pjlCyFS9MTraoWtaoQlBNClXFmN2Z37TCesEpXeffKTrw/JICqQuGClbXn+5lvZg3K",
+	"Litr0LCDfA1OlbiU4fiZyJI/VGQrJNYYPmP8zE2FkINj0mYGbZsA4W2tCQvIL/trV0m8Zq9vUDG0CXxF",
+	"ueByWNgh3WmFI6UTcCy5dk+j9veSTbExAqdki1rxkIGRy3H4irTCXyqa1P+uDeMMKfCb1w/wtmo+9uQ+",
+	"73kNSYe/jxZLjOk4Q69SsrbmDG9rdCOSbmtpWHPzN7RHuW0KDZn4B9pMrS9VoFOkK88J8ui0UJLlws6E",
+	"NIUIegRtubsUEmDNC1/zWC1RnJg7NGypEcenJ5DAHZLrCh6kk3TimdsKjaw05HCYTtJD75rkMkjOyhCw",
+	"3/48w+CJdyRgnRSQwxfkPoNeqKuscZ1Z7yYT/09Zw2jCQ1lVC63C0+zGeQpxRPzpLeEUcniTbWco6wco",
+	"6xGCOfumnHfRFNqJjmmT+mttAlnV+eUepP5dOz6Nl/6RvWZcuqdkxFlpN12XRLIZ03W8WIgoIBHOEmMh",
+	"rhtx/u1iIDBbu3ndPtahCOwbS3KJjOQgv1yD9li+2XFg8j6h28wy1ZjsKL2f76sX7PvGsKFBP0uMBqXe",
+	"0KPJ0bPBdst6BPTCzI1dmb0uEMqieXQ+zvyNVx+PwFOwFSznKJjkdKrVjortCgmLz7oRMZ8IJePOquyT",
+	"go4/2qJ5NkEjy7jd36Q+le3A0oP/kbzznZ2LxQdByDUZJ3ibSLHSXArNThhcdUv6tULqQd+/POgPywKN",
+	"rWflRm74+xMAAP//",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

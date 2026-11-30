@@ -13,6 +13,9 @@ import (
 // ErrReservationFailed means inventory did not reserve the stock.
 var ErrReservationFailed = errors.New("reservation failed")
 
+// ErrInventoryUnavailable means inventory did not answer its health check.
+var ErrInventoryUnavailable = errors.New("inventory unavailable")
+
 // InventoryReserver reserves stock through the generated inventory client.
 type InventoryReserver struct {
 	client inventoryclient.ClientWithResponsesInterface
@@ -35,6 +38,20 @@ func (r *InventoryReserver) Reserve(ctx context.Context, item api.Item) error {
 
 	if res.StatusCode() != http.StatusCreated {
 		return fmt.Errorf("%w: %s: inventory returned %d", ErrReservationFailed, item.Sku, res.StatusCode())
+	}
+
+	return nil
+}
+
+// Ping checks that inventory answers its health endpoint with 200.
+func (r *InventoryReserver) Ping(ctx context.Context) error {
+	res, err := r.client.GetHealthWithResponse(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: ping: %w", ErrInventoryUnavailable, err)
+	}
+
+	if res.StatusCode() != http.StatusOK {
+		return fmt.Errorf("%w: inventory returned %d", ErrInventoryUnavailable, res.StatusCode())
 	}
 
 	return nil
