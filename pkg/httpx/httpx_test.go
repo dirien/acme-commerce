@@ -19,6 +19,9 @@ import (
 const (
 	pingPath   = "/ping"
 	countField = "count"
+
+	inventoryName = "acme-inventory"
+	ordersName    = "acme-orders"
 )
 
 func testSpec(t *testing.T) *openapi3.T {
@@ -122,6 +125,85 @@ func TestLoggingKeepsStatus(t *testing.T) {
 
 	rec := request(t, httpx.Logging(slog.New(slog.DiscardHandler), inner), http.MethodGet, "/", "")
 	assert.Equal(t, http.StatusTeapot, rec.Code)
+}
+
+func TestServerHeader(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		serverName string
+		handler    http.HandlerFunc
+		wantStatus int
+	}{
+		{
+			name:       "ok",
+			serverName: inventoryName,
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "error status",
+			serverName: inventoryName,
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, "boom", http.StatusInternalServerError)
+			},
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name:       "writes nothing",
+			serverName: inventoryName,
+			handler:    func(http.ResponseWriter, *http.Request) {},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "follows the name argument",
+			serverName: ordersName,
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			},
+			wantStatus: http.StatusNoContent,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := request(t, httpx.ServerHeader(testCase.serverName, testCase.handler), http.MethodGet, "/", "")
+			assert.Equal(t, testCase.wantStatus, rec.Code)
+			assert.Equal(t, testCase.serverName, rec.Header().Get("Server"))
+		})
+	}
+}
+
+func TestServerHeaderOnRouterErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{name: "validation 400", method: http.MethodPost, path: pingPath, body: `{"count":0}`, want: http.StatusBadRequest},
+		{name: "unknown path 404", method: http.MethodGet, path: "/nope", want: http.StatusNotFound},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			handler := httpx.ServerHeader(ordersName, newRouter(t))
+
+			rec := request(t, handler, testCase.method, testCase.path, testCase.body)
+			require.Equal(t, testCase.want, rec.Code, rec.Body.String())
+			assert.Equal(t, ordersName, rec.Header().Get("Server"))
+		})
+	}
 }
 
 func TestNewServerHasTimeouts(t *testing.T) {

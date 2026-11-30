@@ -85,7 +85,8 @@ func run(log *slog.Logger) error {
 
 	api.HandlerFromMux(api.NewStrictHandler(server.New(store.New(catalog)), nil), router.With(validator))
 
-	srv := httpx.NewServer(net.JoinHostPort("", strconv.Itoa(cfg.Port)), httpx.Logging(log, router))
+	handler := httpx.Logging(log, httpx.ServerHeader("acme-inventory", router))
+	srv := httpx.NewServer(net.JoinHostPort("", strconv.Itoa(cfg.Port)), handler)
 	log.Info("inventory listening", "addr", srv.Addr)
 
 	err = srv.ListenAndServe()
