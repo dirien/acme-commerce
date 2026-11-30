@@ -132,6 +132,18 @@ func TestCreateReservation(t *testing.T) {
 			want:      http.StatusNotFound,
 			wantStock: -1,
 		},
+		{
+			name:      "zero quantity rejected by spec",
+			request:   api.ReservationRequest{Sku: anvil, Quantity: 0},
+			want:      http.StatusBadRequest,
+			wantStock: -1,
+		},
+		{
+			name:      "negative quantity rejected by spec",
+			request:   api.ReservationRequest{Sku: anvil, Quantity: -5},
+			want:      http.StatusBadRequest,
+			wantStock: -1,
+		},
 	}
 
 	for _, testCase := range tests {

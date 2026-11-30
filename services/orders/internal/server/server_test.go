@@ -133,6 +133,22 @@ func TestCreateOrder(t *testing.T) {
 	}
 }
 
+func TestCreateOrderQuantityValidation(t *testing.T) {
+	t.Parallel()
+
+	handler := newRouter(t, server.New(&fakeInventory{}, fixedClock))
+
+	for _, qty := range []int{0, -1, -5} {
+		t.Run("quantity rejected", func(t *testing.T) {
+			t.Parallel()
+
+			req := api.OrderRequest{CustomerId: customer, Items: []api.Item{{Sku: anvil, Quantity: qty}}}
+			rec := do(t, handler, http.MethodPost, ordersPath, req)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, "quantity %d should be rejected", qty)
+		})
+	}
+}
+
 func TestListOrders(t *testing.T) {
 	t.Parallel()
 

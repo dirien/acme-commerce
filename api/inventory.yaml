@@ -85,7 +85,7 @@ components:
       required: [sku, quantity]
       properties:
         sku: { type: string }
-        quantity: { type: integer }
+        quantity: { type: integer, minimum: 1 }
     Error:
       type: object
       required: [error]
