@@ -68,6 +68,33 @@ func TestHealth(t *testing.T) {
 	assert.Equal(t, server.ServiceName, health.Service)
 }
 
+func TestReady(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		wantCode    int
+		wantStatus  string
+		wantService string
+	}{
+		{name: "ready", wantCode: http.StatusOK, wantStatus: "ready", wantService: "inventory"},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := do(t, newStore(t), http.MethodGet, "/readyz", nil)
+			require.Equal(t, testCase.wantCode, rec.Code, rec.Body.String())
+
+			var health api.Health
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &health))
+			assert.Equal(t, testCase.wantStatus, health.Status)
+			assert.Equal(t, testCase.wantService, health.Service)
+		})
+	}
+}
+
 func TestListProducts(t *testing.T) {
 	t.Parallel()
 

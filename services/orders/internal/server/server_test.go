@@ -28,12 +28,21 @@ const (
 	tnt        = "ACME-TNT"
 )
 
-var errOutOfStock = errors.New("out of stock")
+var (
+	errOutOfStock       = errors.New("out of stock")
+	errInventoryDown    = errors.New("connection refused")
+	errInventoryUnready = errors.New("inventory returned 503")
+)
 
 type fakeInventory struct {
 	mu       sync.Mutex
 	reserved []api.Item
 	failSku  string
+	pingErr  error
+}
+
+func (f *fakeInventory) Ping(context.Context) error {
+	return f.pingErr
 }
 
 func (f *fakeInventory) Reserve(_ context.Context, item api.Item) error {
@@ -129,6 +138,50 @@ func TestCreateOrder(t *testing.T) {
 
 			require.Equal(t, testCase.want, rec.Code, rec.Body.String())
 			assert.Len(t, inventory.reserved, testCase.wantReserved)
+		})
+	}
+}
+
+func TestReady(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		pingErr   error
+		want      int
+		wantError string
+	}{
+		{name: "ready", want: http.StatusOK},
+		{
+			name: "inventory down", pingErr: errInventoryDown, want: http.StatusServiceUnavailable,
+			wantError: errInventoryDown.Error(),
+		},
+		{
+			name: "inventory unhealthy", pingErr: errInventoryUnready, want: http.StatusServiceUnavailable,
+			wantError: errInventoryUnready.Error(),
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			handler := newRouter(t, server.New(&fakeInventory{pingErr: testCase.pingErr}, fixedClock))
+			rec := do(t, handler, http.MethodGet, "/readyz", nil)
+			require.Equal(t, testCase.want, rec.Code, rec.Body.String())
+
+			if testCase.want == http.StatusOK {
+				var health api.Health
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &health))
+				assert.Equal(t, "ready", health.Status)
+				assert.Equal(t, server.ServiceName, health.Service)
+
+				return
+			}
+
+			var failure api.Error
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure))
+			assert.Equal(t, testCase.wantError, failure.Error)
 		})
 	}
 }

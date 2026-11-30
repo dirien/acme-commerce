@@ -15,6 +15,7 @@ const ServiceName = "orders"
 
 const (
 	healthy     = "ok"
+	ready       = "ready"
 	orderPrefix = "ord_"
 )
 
@@ -25,22 +26,38 @@ type Reserver interface {
 	Reserve(ctx context.Context, item api.Item) error
 }
 
+// Inventory reserves stock and reports whether inventory is reachable.
+type Inventory interface {
+	Reserver
+	Ping(ctx context.Context) error
+}
+
 // Server keeps confirmed orders in memory and reserves stock for new ones.
 type Server struct {
 	mu        sync.Mutex
 	orders    []api.Order
-	inventory Reserver
+	inventory Inventory
 	now       func() time.Time
 }
 
 // New returns a Server that reserves stock through inventory.
-func New(inventory Reserver, now func() time.Time) *Server {
+func New(inventory Inventory, now func() time.Time) *Server {
 	return &Server{inventory: inventory, now: now, orders: []api.Order{}}
 }
 
 // GetHealth reports that the service is up.
 func (s *Server) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: healthy, Service: ServiceName}, nil
+}
+
+// GetReady reports whether orders can do useful work, which needs a healthy inventory.
+func (s *Server) GetReady(ctx context.Context, _ api.GetReadyRequestObject) (api.GetReadyResponseObject, error) {
+	failure := s.checkInventory(ctx)
+	if failure != nil {
+		return api.GetReady503JSONResponse(*failure), nil
+	}
+
+	return api.GetReady200JSONResponse{Status: ready, Service: ServiceName}, nil
 }
 
 // ListOrders returns every order, oldest first.
@@ -71,6 +88,16 @@ func (s *Server) reserveAll(ctx context.Context, items []api.Item) *api.Error {
 		if err != nil {
 			return &api.Error{Error: err.Error()}
 		}
+	}
+
+	return nil
+}
+
+// checkInventory pings inventory and reports why it is not reachable.
+func (s *Server) checkInventory(ctx context.Context) *api.Error {
+	err := s.inventory.Ping(ctx)
+	if err != nil {
+		return &api.Error{Error: err.Error()}
 	}
 
 	return nil
