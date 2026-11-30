@@ -19,7 +19,8 @@ It is a Go workspace (`go.work`); each directory above with a `go.mod` is its ow
 
 ## The gate
 
-Run `make check` before every commit. It regenerates code, runs golangci-lint and the unit
+Run `make check` before every commit. No `make` on your machine? Run
+`./scripts/check.sh`; it is the same gate. It regenerates code, runs golangci-lint and the unit
 tests with the race detector. The pre-commit hook (`make hooks`) runs it too.
 
 - Never commit with `--no-verify`.
