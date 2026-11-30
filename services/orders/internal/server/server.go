@@ -51,6 +51,20 @@ func (s *Server) ListOrders(context.Context, api.ListOrdersRequestObject) (api.L
 	return api.ListOrders200JSONResponse(append([]api.Order(nil), s.orders...)), nil
 }
 
+// GetOrder returns the order with the given ID, or 404 if it does not exist.
+func (s *Server) GetOrder(_ context.Context, req api.GetOrderRequestObject) (api.GetOrderResponseObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, o := range s.orders {
+		if o.Id == req.Id {
+			return api.GetOrder200JSONResponse(o), nil
+		}
+	}
+
+	return api.GetOrder404JSONResponse{Error: fmt.Sprintf("order %s not found", req.Id)}, nil
+}
+
 // CreateOrder reserves stock for every line and confirms the order.
 func (s *Server) CreateOrder(
 	ctx context.Context,

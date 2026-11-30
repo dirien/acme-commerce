@@ -84,6 +84,9 @@ type ServerInterface interface {
 
 	// (POST /orders)
 	CreateOrder(w http.ResponseWriter, r *http.Request)
+
+	// (GET /orders/{id})
+	GetOrder(w http.ResponseWriter, r *http.Request, id string)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -101,6 +104,11 @@ func (_ Unimplemented) ListOrders(w http.ResponseWriter, r *http.Request) {
 
 // (POST /orders)
 func (_ Unimplemented) CreateOrder(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /orders/{id})
+func (_ Unimplemented) GetOrder(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -146,6 +154,32 @@ func (siw *ServerInterfaceWrapper) CreateOrder(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateOrder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrder(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -273,6 +307,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/healthz", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/orders/{id}", wrapper.GetOrder)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orders", wrapper.ListOrders)
 	})
 	r.Group(func(r chi.Router) {
@@ -374,6 +411,42 @@ func (response CreateOrder409JSONResponse) VisitCreateOrderResponse(w http.Respo
 	return err
 }
 
+type GetOrderRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetOrderResponseObject interface {
+	VisitGetOrderResponse(w http.ResponseWriter) error
+}
+
+type GetOrder200JSONResponse Order
+
+func (response GetOrder200JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder404JSONResponse Error
+
+func (response GetOrder404JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
@@ -385,6 +458,9 @@ type StrictServerInterface interface {
 
 	// (POST /orders)
 	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
+
+	// (GET /orders/{id})
+	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -508,21 +584,48 @@ func (sh *strictHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetOrder operation middleware
+func (sh *strictHandler) GetOrder(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetOrderRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrder(ctx, request.(GetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
+		if err := validResponse.VisitGetOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vJXRbxM/DMf/lci/32O4dowX7m0gBJWQhuARoSkk7prtLskcX6Vjuv8dJbm2K3fVJlHxVDd1/LU/ttNH",
-	"0L4N3qHjCPUjRL3BVmXzA5GnZATyAYkt5mPcHXMfEGqITNbdwjBIIHzoLKGB+vvo9kPu3PzPO9QMg4RP",
-	"qBreTANHpK3VOBNaQmTFXXxedfST+2BzCawY26n8Q6ccW+6fiFjHeIuUE7jvXqB+34E8BJrTviaDM1A1",
-	"oWI0N4rTt7WnNllgFOMrti2CnDLRXWTfIt1YM8vs1DFjmzX3xv+Ea6jhv8VhFBbjHCwyq2GvrohUf9wQ",
-	"dF2bitferS21aJ7UfYKTNXCc/i4reWjgEyInOX7Fhw4jz+B8Ds0ZGPxR01w508TTLevWPkkajJpsYOsd",
-	"1HClNQaOYhdH+FRhFMoZQZjGGaOI7PW9sE5Yt0XHnvoKJLDlBnOIFsV1uXb1ZQUStkixhL+oltUyFeED",
-	"OhUs1HBZLatLkBAUbzKDxSZv5q9k32LGmqCqlOHKQA0fkcflTbXH4F0svF8vl+lDe8fo8kUVQmN1vrq4",
-	"i94d3pbnaI8KGdUxom9lp4WNomTaV8ltkLAosE4m/tlGLmD+NvMXDUyWmpmYSUVXTTP2WQrfGIws1pYi",
-	"V8U5+DhTzPu8GUWjzCBGfudNf7YWHC3XcDzpTB0OE4gX59WeY5V/EPtXpkp835xx7srf3Yzwym1VY01p",
-	"1Cj79p/IlhUX2neNEc7z7iEQvMHyFpQFGIbfAwA=",
+	"vJVPb9s8DMa/isD3PWp2uvYy37o/2AIM6LDtVhSFZjGxWltSJTpDFvi7D5LsNImdtcDS3VRX4kP++JDZ",
+	"QGkaazRq8lBswJcVNiIePzhnXDhYZyw6Uhg/4/CZ1hahAE9O6SV0HQeHD61yKKG47q/d8OGa+XGHJUHH",
+	"4ROKmqpxYI9upUqcCM3Bk6DWP63a3+PbYFMJzAmbsfxDKzQpWu+IKE24RBcTuG+foX7fAn8MNKV95SRO",
+	"QC0dCkJ5Kyj8tTCuCSeQgvAVqQaBj5mUrSfToLtVcpLZsc+ETdTcHv53uIAC/ssfrZD3Psgjq26rLpwT",
+	"6/2GoG6bUHxp9EK5BuVO3Uc4KQn76Q9Z8ccG7hA5yvErPrToaQLnU2hOwOCgpqlyxomHV0ovTJCU6Eun",
+	"LCmjoYDLskRLng1xmAkVeia0ZA6DndEzT6a8Z0ozpVeoybh1FpyhqMYYokF2lZ5dfpkDhxU6n8KfZbNs",
+	"FoowFrWwCgo4z2bZOXCwgqrIIK/iZP4K5yVGrAGqCBnOJRTwEakf3lC7t0b7xPv1bBaxG02o40Nhba3K",
+	"+DS/8yGFYbc8RbtXiKj2EX1LM82UZynTdRaudRzyBOto4p+VpwTmbzN/lmHSkI8dM6rosq77PnNmaome",
+	"2EI5T1m6bI2fKOZdnIykkTyInt4auT5ZC/aGq9t3OrkWuxHEs9NqT7GK/2DbLZMFvhcn9F36uZsQnuuV",
+	"qJVMjepl3/wT2TTirDRtLZk2NCwCRhWmXXAwAPlGye5P4zu4xgonGqQ4M9cbUEEw7AHgoEUTf/skHLad",
+	"75R0uOBvXnAjHLXE9wpTV9hPRVWkslQr1Gz+vu/Txcv3KfkydGdhWi1TR7rudwAAAP//",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

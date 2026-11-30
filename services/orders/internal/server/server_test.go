@@ -154,6 +154,52 @@ func TestListOrders(t *testing.T) {
 	assert.Equal(t, fixedClock(), orders[0].CreatedAt)
 }
 
+func TestGetOrder(t *testing.T) {
+	t.Parallel()
+
+	handler := newRouter(t, server.New(&fakeInventory{}, fixedClock))
+
+	// Pre-create an order so we have a known ID to look up.
+	created := do(t, handler, http.MethodPost, ordersPath, api.OrderRequest{
+		CustomerId: customer,
+		Items:      []api.Item{{Sku: anvil, Quantity: 1}},
+	})
+	require.Equal(t, http.StatusCreated, created.Code)
+
+	tests := []struct {
+		name     string
+		id       string
+		wantCode int
+	}{
+		{
+			name:     "found",
+			id:       "ord_0001",
+			wantCode: http.StatusOK,
+		},
+		{
+			name:     "not found",
+			id:       "ord_9999",
+			wantCode: http.StatusNotFound,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := do(t, handler, http.MethodGet, ordersPath+"/"+testCase.id, nil)
+			require.Equal(t, testCase.wantCode, rec.Code, rec.Body.String())
+
+			if testCase.wantCode == http.StatusOK {
+				var order api.Order
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &order))
+				assert.Equal(t, testCase.id, order.Id)
+				assert.Equal(t, api.Confirmed, order.Status)
+			}
+		})
+	}
+}
+
 func TestServesOpenAPI(t *testing.T) {
 	t.Parallel()
 
