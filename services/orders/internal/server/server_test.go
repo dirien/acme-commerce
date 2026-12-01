@@ -34,19 +34,20 @@ type fakeInventory struct {
 	mu       sync.Mutex
 	reserved []api.Item
 	failSku  string
+	prices   map[string]int // unit price in cents per SKU
 }
 
-func (f *fakeInventory) Reserve(_ context.Context, item api.Item) error {
+func (f *fakeInventory) Reserve(_ context.Context, item api.Item) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	if item.Sku == f.failSku {
-		return errOutOfStock
+		return 0, errOutOfStock
 	}
 
 	f.reserved = append(f.reserved, item)
 
-	return nil
+	return f.prices[item.Sku], nil
 }
 
 func fixedClock() time.Time {
@@ -131,6 +132,23 @@ func TestCreateOrder(t *testing.T) {
 			assert.Len(t, inventory.reserved, testCase.wantReserved)
 		})
 	}
+}
+
+func TestOrderTotalCents(t *testing.T) {
+	t.Parallel()
+
+	// anvil: 500 cents each × 2 = 1000; magnet: 300 cents each × 3 = 900; total = 1900
+	inventory := &fakeInventory{prices: map[string]int{anvil: 500, magnet: 300}}
+	rec := do(t, newRouter(t, server.New(inventory, fixedClock)), http.MethodPost, ordersPath,
+		api.OrderRequest{CustomerId: customer, Items: []api.Item{
+			{Sku: anvil, Quantity: 2},
+			{Sku: magnet, Quantity: 3},
+		}})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var order api.Order
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &order))
+	assert.Equal(t, 1900, order.TotalCents)
 }
 
 func TestListOrders(t *testing.T) {

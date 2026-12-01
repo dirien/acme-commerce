@@ -21,8 +21,9 @@ const (
 var _ api.StrictServerInterface = (*Server)(nil)
 
 // Reserver takes stock out of inventory for one order line.
+// It returns the unit price in cents so the caller can compute the order total.
 type Reserver interface {
-	Reserve(ctx context.Context, item api.Item) error
+	Reserve(ctx context.Context, item api.Item) (int, error)
 }
 
 // Server keeps confirmed orders in memory and reserves stock for new ones.
@@ -56,27 +57,32 @@ func (s *Server) CreateOrder(
 	ctx context.Context,
 	req api.CreateOrderRequestObject,
 ) (api.CreateOrderResponseObject, error) {
-	failure := s.reserveAll(ctx, req.Body.Items)
+	totalCents, failure := s.reserveAll(ctx, req.Body.Items)
 	if failure != nil {
 		return api.CreateOrder409JSONResponse(*failure), nil
 	}
 
-	return api.CreateOrder201JSONResponse(s.confirm(*req.Body)), nil
+	return api.CreateOrder201JSONResponse(s.confirm(*req.Body, totalCents)), nil
 }
 
-// reserveAll reserves every line in order and reports the first failure.
-func (s *Server) reserveAll(ctx context.Context, items []api.Item) *api.Error {
+// reserveAll reserves every line in order. It returns the total price in cents
+// (sum of price × quantity) or the first reservation failure.
+func (s *Server) reserveAll(ctx context.Context, items []api.Item) (int, *api.Error) {
+	totalCents := 0
+
 	for _, item := range items {
-		err := s.inventory.Reserve(ctx, item)
+		priceCents, err := s.inventory.Reserve(ctx, item)
 		if err != nil {
-			return &api.Error{Error: err.Error()}
+			return 0, &api.Error{Error: err.Error()}
 		}
+
+		totalCents += priceCents * item.Quantity
 	}
 
-	return nil
+	return totalCents, nil
 }
 
-func (s *Server) confirm(request api.OrderRequest) api.Order {
+func (s *Server) confirm(request api.OrderRequest, totalCents int) api.Order {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -86,6 +92,7 @@ func (s *Server) confirm(request api.OrderRequest) api.Order {
 		Items:      request.Items,
 		Status:     api.Confirmed,
 		CreatedAt:  s.now().UTC(),
+		TotalCents: totalCents,
 	}
 	s.orders = append(s.orders, order)
 

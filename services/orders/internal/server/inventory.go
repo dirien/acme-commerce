@@ -24,18 +24,24 @@ func NewInventoryReserver(client inventoryclient.ClientWithResponsesInterface) *
 }
 
 // Reserve asks inventory to take item.Quantity units of item.Sku out of stock.
-func (r *InventoryReserver) Reserve(ctx context.Context, item api.Item) error {
+// It returns the unit price in cents from the inventory response so the caller
+// can compute the order total.
+func (r *InventoryReserver) Reserve(ctx context.Context, item api.Item) (int, error) {
 	res, err := r.client.CreateReservationWithResponse(ctx, inventoryclient.ReservationRequest{
 		Sku:      item.Sku,
 		Quantity: item.Quantity,
 	})
 	if err != nil {
-		return fmt.Errorf("reserve %s: %w", item.Sku, err)
+		return 0, fmt.Errorf("reserve %s: %w", item.Sku, err)
 	}
 
 	if res.StatusCode() != http.StatusCreated {
-		return fmt.Errorf("%w: %s: inventory returned %d", ErrReservationFailed, item.Sku, res.StatusCode())
+		return 0, fmt.Errorf("%w: %s: inventory returned %d", ErrReservationFailed, item.Sku, res.StatusCode())
 	}
 
-	return nil
+	if res.JSON201 != nil {
+		return res.JSON201.PriceCents, nil
+	}
+
+	return 0, nil
 }
