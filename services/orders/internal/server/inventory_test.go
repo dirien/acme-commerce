@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,11 +18,20 @@ func TestInventoryReserver(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		status  int
-		wantErr error
+		name           string
+		status         int
+		responseBody   any
+		wantPriceCents int
+		wantErr        error
 	}{
-		{name: "reserved", status: http.StatusCreated},
+		{
+			name:   "reserved returns price",
+			status: http.StatusCreated,
+			responseBody: inventoryclient.Product{
+				Sku: anvil, Name: "Anvil", PriceCents: 500, Stock: 9,
+			},
+			wantPriceCents: 500,
+		},
 		{name: "conflict", status: http.StatusConflict, wantErr: server.ErrReservationFailed},
 		{name: "unknown sku", status: http.StatusNotFound, wantErr: server.ErrReservationFailed},
 	}
@@ -32,7 +42,14 @@ func TestInventoryReserver(t *testing.T) {
 
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, http.MethodPost, r.Method)
-				w.WriteHeader(testCase.status)
+
+				if testCase.responseBody != nil {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(testCase.status)
+					_ = json.NewEncoder(w).Encode(testCase.responseBody)
+				} else {
+					w.WriteHeader(testCase.status)
+				}
 			}))
 			t.Cleanup(upstream.Close)
 
@@ -40,9 +57,10 @@ func TestInventoryReserver(t *testing.T) {
 				inventoryclient.WithHTTPClient(upstream.Client()))
 			require.NoError(t, err)
 
-			err = server.NewInventoryReserver(client).Reserve(t.Context(), api.Item{Sku: anvil, Quantity: 1})
+			priceCents, err := server.NewInventoryReserver(client).Reserve(t.Context(), api.Item{Sku: anvil, Quantity: 1})
 			if testCase.wantErr == nil {
 				require.NoError(t, err)
+				assert.Equal(t, testCase.wantPriceCents, priceCents)
 
 				return
 			}

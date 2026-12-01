@@ -59,6 +59,9 @@ type Order struct {
 	Id         string      `json:"id"`
 	Items      []Item      `json:"items"`
 	Status     OrderStatus `json:"status"`
+
+	// TotalCents Sum of price × quantity for all line items, in cents.
+	TotalCents int `json:"total_cents"`
 }
 
 // OrderStatus defines model for Order.Status.
@@ -513,16 +516,17 @@ func (sh *strictHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vJVBbxM9EIb/ijXfdzSblHJhbwUhiIRUBEeEKmNPGre7tjuejRSq/e/I9m7asBulEhE3x7HnfeeZGe8j",
-	"aN8G79BxhPoRot5gq/LyA5GntAjkAxJbzNs4bvMuINQQmay7hb6XQPjQWUID9ffh2A85HvM/71Az9BI+",
-	"oWp4Mw0ckbZW40xoCZEVd/G06nBO7oPNGVgxtlP5h045trx7JmId4y1SNnDfvUD9vgP5FGhO+5oMzkDV",
-	"hIrR3ChOv9ae2rQCoxhfsW0R5JSJ7iL7FunGmllmx7YZ26y5X/xPuIYa/ls8tcJi6INFZtXv1RWR2h0W",
-	"BF3XpuS1d2tLLZpneR/hZA0c2h9dyacCPiNylONXfOgw8gzOU2jOwOCPnObSmRpPt6xb+yRpMGqyga13",
-	"UMOV1hg4ijGO8CnDKJQzgjC1M0YR2et7YZ2wbouOPe2q1BmWG8whWhTX5drVlxVI2CLFEv6iWlbLlIQP",
-	"6FSwUMNltawuQUJQvMkMFps8mb/S+hYz1gRVJYcrAzV8RB6GN+Ueg3ex8H69XGbs3jG6fFGF0Fidry7u",
-	"YrIwvi2naA8KGdUhom9lpoWNojjdVelYL2FRYB01/tlGLmD+1vmLGqYM+bRjJhldNc1QZyl8YzCyWFuK",
-	"XJXDwceZZN7nySgapQcx8jtvdmcrwcFw9YedztRhP4F4cV7tOVb5D7F/ZarE980Z+6587maEV26rGmtK",
-	"oQbZt/9Etoy40L5rjHCex4dA8AbLW1AGoO9/BwAA//8=",
+	"vJVRb9MwEMe/inXwGNKO8ULeBkJQCWkIHhGajH1ZvSW2d75UKlM+Bx+IL4ZsJ+26ZOokKt5c177/3e/+",
+	"vtyDcq13Fi0HqO4hqDW2Mi0/EDmKC0/OI7HBtI3jNm89QgWBydhr6PsCCO86Q6ih+j4c+1GMx9zPG1QM",
+	"fQGfUDa8ngYOSBujcCZ0AYEld+G46nCu2AWbS2DF2E7l7zpp2fD2gYixjNdIKYHb7hnqtx0U+0Bz2pek",
+	"cQaqIpSM+kpy/FU7auMKtGR8xaZFKKZMVBfYtUhXRs8ye2qbsU2au8VLwhoqeLHYW2Ex+GCRWPU7dUkk",
+	"t4cNQdu1sXjlbG2oRf2g7r0qO5bNlRptpjEoMp6Ns1DBt64VrhaejELx57cYCYrakZBNIxpjUaR8C2Gs",
+	"SGHKPZNdnx71w2g4xDRWX+yN8oD8YZZPdu8r3nUYeKaJxxpyAvKPKpwrbpp4vGVs7abkL5RCz0GMcYSL",
+	"FQYhrRaE8RFhEIGduo3cjd2gZUfbxN5wgylEi+IyX7v4soICNkghhz8rl+UyFuE8WukNVHBeLstzKMBL",
+	"XicGi3WaB7/i+hoT1ghVxgxXGir4iDyMjFh78M6GzPv1cpmwO8to00XpfWNUurq4CTGFcaIdoz0oJFSP",
+	"zJkniTBB5Ey3ZTzWF7DIsJ5M/LMJnMH8a+bPMkweLVPHTCq6aJqhz4VwjcbAojYUuMyHvQszxbxP7yRr",
+	"ZA9i4HdOb0/WgoPH1R86nanDfgLx7LTac6zSH2I328rI980JfZc/sjPCK7uRjdG5UYPs2/8im5+4UK5r",
+	"tLCOx0EgeI15FuQH0Pd/AwAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
