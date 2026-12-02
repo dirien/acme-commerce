@@ -32,9 +32,25 @@ func (s *Server) GetHealth(context.Context, api.GetHealthRequestObject) (api.Get
 	return api.GetHealth200JSONResponse{Status: healthy, Service: ServiceName}, nil
 }
 
-// ListProducts returns the whole catalog.
-func (s *Server) ListProducts(context.Context, api.ListProductsRequestObject) (api.ListProductsResponseObject, error) {
-	return api.ListProducts200JSONResponse(s.store.List()), nil
+// ListProducts returns the catalog, optionally filtered to in-stock items only.
+func (s *Server) ListProducts(
+	_ context.Context, req api.ListProductsRequestObject,
+) (api.ListProductsResponseObject, error) {
+	products := s.store.List()
+
+	if req.Params.InStock != nil && *req.Params.InStock {
+		filtered := products[:0]
+
+		for _, p := range products {
+			if p.Stock > 0 {
+				filtered = append(filtered, p)
+			}
+		}
+
+		products = filtered
+	}
+
+	return api.ListProducts200JSONResponse(products), nil
 }
 
 // GetProduct returns one product by SKU.

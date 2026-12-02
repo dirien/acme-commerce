@@ -8,6 +8,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -44,6 +45,12 @@ type ReservationRequest struct {
 	Sku      string `json:"sku"`
 }
 
+// ListProductsParams defines parameters for ListProducts.
+type ListProductsParams struct {
+	// InStock When true, only return products with stock > 0.
+	InStock *bool `form:"in_stock,omitempty" json:"in_stock,omitempty"`
+}
+
 // CreateReservationJSONRequestBody defines body for CreateReservation for application/json ContentType.
 type CreateReservationJSONRequestBody = ReservationRequest
 
@@ -54,7 +61,7 @@ type ServerInterface interface {
 	GetHealth(w http.ResponseWriter, r *http.Request)
 
 	// (GET /products)
-	ListProducts(w http.ResponseWriter, r *http.Request)
+	ListProducts(w http.ResponseWriter, r *http.Request, params ListProductsParams)
 
 	// (GET /products/{sku})
 	GetProduct(w http.ResponseWriter, r *http.Request, sku string)
@@ -72,7 +79,7 @@ func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 // (GET /products)
-func (_ Unimplemented) ListProducts(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListProducts(w http.ResponseWriter, r *http.Request, params ListProductsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -112,8 +119,27 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 // ListProducts operation middleware
 func (siw *ServerInterfaceWrapper) ListProducts(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProductsParams
+
+	// ------------- Optional query parameter "in_stock" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "in_stock", r.URL.Query(), &params.InStock, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "in_stock"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "in_stock", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListProducts(w, r)
+		siw.Handler.ListProducts(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -315,6 +341,7 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 }
 
 type ListProductsRequestObject struct {
+	Params ListProductsParams
 }
 
 type ListProductsResponseObject interface {
@@ -504,8 +531,10 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 // ListProducts operation middleware
-func (sh *strictHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListProducts(w http.ResponseWriter, r *http.Request, params ListProductsParams) {
 	var request ListProductsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListProducts(ctx, request.(ListProductsRequestObject))
@@ -589,16 +618,17 @@ func (sh *strictHandler) CreateReservation(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"xFRfT9RAEP8qm9HHpj2EF+sTGqNEYwjIEyFm2Q7X5e52y8yUS730u5vdtveHKxIjKC9servz+zczKzB+",
-	"UXmHThjyFbApcaHj8SORp3CoyFdIYjF+xuGzNBVCDixk3RTaNgHCu9oSFpBf9teukuGav75FI9Am8Bn1",
-	"XMr9wox0bw2OlE6ARUvNT6P295J1sTECp+SL2sg+A6cX4/AVWYM/zGBS/7t1glOkyG9WP8Lbm9nYk4e8",
-	"ZzUkHf4u2lBiTMcZBpVarHdneFcjj0i6q7UTK82f0B7lti60zyQ8sO7Gh1IFsiFbBU6QD04ro0XP/VRp",
-	"V6ioR9GGO6eQgFiZh5rHZoHqxN2jE0+NOj49gQTukbgreJBO0klg7it0urKQw2E6SQ+Da1rKKDkrY4P9",
-	"DOcpRk+CIxHrpIAcPqH0PRiEcuUdd2a9mUzCP+OdoIsPdVXNrYlPs1sOFIYRCafXhDeQw6tsM0NZP0BZ",
-	"jxDN2TXlvGtNZVl1TJs0XGsTyKrOL36U+lfLcjpc+kv2VnDBT8kYZqVdp66JdDOm63g+V4OARLEnwUJd",
-	"N+r8y8WewGzFs7r9XUIDcAiW9AIFiSG/XIENWCHsYWDyvkM3PStUY7Kl9GF/X71g7mvD9g36XuJgUBoM",
-	"PZocPRtst6xHQC/czPml20lhe/jiyvA8EsIHQi24tWR6j5HlvS+aZ6M+ssba3R0U8mz3Mjv4F5mdb20r",
-	"LN4pQqnJsZJNlmpppVRWWDlcduvtf8UbQN++POg3Lwqdr6flWm78+xUAAP//",
+	"xJVNT9w8EMe/ijXPc4ySULg0PdGqalGrCkFRDxQhkwwbs1k7Ox6DUpTvXtl52V0SiqpCywUr2PP/z29e",
+	"uIfcrGqjUbOF7B5sXuJKhuN7IkP+UJOpkVhh+IzDZ25qhAwsk9ILaNsICNdOERaQnffXLqLhmrm6wZyh",
+	"jeAjyorLaWCLdKtynAkdgWXJzj6t2t+LxmBzBo7JFC7nqQMtV/PyNakcL/MBUv93pRkXSMHf0j3i2+TL",
+	"uScPfS8dRJ3+rtoQYi6PE/RZSlZGn+DaoZ1Jae2kZsXN79ie9TYGmjrxD5S+Nj5UgTYnVXtPkA2kRS5Z",
+	"VmYhpC5EyEfQxruNIQJWXPmYh/kKxZG+Rc2GGnF4fAQR3CLZLuBenMapd25q1LJWkMF+nMb7nprkMqSc",
+	"lKHBfvjzAgMTTyRoHRWQwQfkvgd9orY22nawXqWp/5UbzajDQ1nXlcrD0+TGegvDiPjT/4TXkMF/yWaG",
+	"kn6Akl4hwNmFctq1plBWdE6b2F9rI0jqjpd91PpnZfl4uORzJrlCRrKQnT+E/61ELZgcRsLoqhGE7EiL",
+	"QUPcKS77anx3abqPIvWVUP7t2iE1Q0f6lrns2jDayr7vgitjKpQa2vbiD3EqxpV9iuswvO3YhpJINnOg",
+	"D6tqzDYS1hBjIa4acfrpbEI8ubdL1/6qZQbhCfUAzHffhlc3MpshClWYohsH7uIFG3EENgX0tcQBUOyB",
+	"HqQHzybb/feYET3TS23u9E4VtrdB2GHGzhThHaFk3Np6PWO0/NYUzbNZn9mr7e5S9PVsJzXb+xs1O91a",
+	"n1i86afaCt7UsptsxVZovOsm/F+V14u+fnnRL4YFauMW5Zhu+PkZAAD//w==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

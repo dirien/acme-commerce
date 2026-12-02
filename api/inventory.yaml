@@ -16,6 +16,13 @@ paths:
   /products:
     get:
       operationId: listProducts
+      parameters:
+        - name: in_stock
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: When true, only return products with stock > 0.
       responses:
         "200":
           description: All products, sorted by SKU.

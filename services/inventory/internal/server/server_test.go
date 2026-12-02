@@ -166,6 +166,67 @@ func TestServesOpenAPI(t *testing.T) {
 	}
 }
 
+func TestListProductsInStock(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		path      string
+		wantCount int
+		wantSKUs  []string
+	}{
+		{
+			name:      "no filter returns all products",
+			path:      "/products",
+			wantCount: 4,
+		},
+		{
+			name:      "in_stock=true excludes out-of-stock products",
+			path:      "/products?in_stock=true",
+			wantCount: 3,
+			wantSKUs:  []string{anvil, magnet, "ACME-ROCKET"},
+		},
+		{
+			name:      "in_stock=false returns all products",
+			path:      "/products?in_stock=false",
+			wantCount: 4,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := do(t, newStore(t), http.MethodGet, testCase.path, nil)
+			require.Equal(t, http.StatusOK, rec.Code)
+
+			var products []api.Product
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &products))
+			assert.Len(t, products, testCase.wantCount)
+
+			for _, sku := range testCase.wantSKUs {
+				found := false
+
+				for _, p := range products {
+					if p.Sku == sku {
+						found = true
+
+						break
+					}
+				}
+
+				assert.True(t, found, "expected SKU %s in response", sku)
+			}
+
+			if testCase.path == "/products?in_stock=true" {
+				for _, p := range products {
+					assert.Positive(t, p.Stock, "product %s should have stock > 0", p.Sku)
+				}
+			}
+		})
+	}
+}
+
 func TestRejectsRequestsOutsideTheSpec(t *testing.T) {
 	t.Parallel()
 
