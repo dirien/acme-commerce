@@ -11,6 +11,25 @@ API-first with OpenAPI and used as the demo repository for background coding age
 Both services publish their spec at `/openapi.json` (and `/swagger.json`) and reject
 requests that don't match it.
 
+## Endpoints
+
+### inventory (port 8081)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/healthz` | Service health check |
+| `GET` | `/products` | List all products, sorted by SKU |
+| `GET` | `/products/{sku}` | Get a single product by SKU |
+| `POST` | `/reservations` | Reserve stock for a SKU |
+
+### orders (port 8080)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/healthz` | Service health check |
+| `GET` | `/orders` | List all orders, oldest first |
+| `POST` | `/orders` | Create and confirm a new order |
+
 ## Run it
 
 ```bash
