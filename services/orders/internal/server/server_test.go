@@ -28,7 +28,10 @@ const (
 	tnt        = "ACME-TNT"
 )
 
-var errOutOfStock = errors.New("out of stock")
+var (
+	errOutOfStock    = errors.New("out of stock")
+	errInventoryDown = errors.New("inventory unreachable")
+)
 
 type fakeInventory struct {
 	mu       sync.Mutex
@@ -81,6 +84,55 @@ func do(t *testing.T, handler http.Handler, method, path string, body any) *http
 	handler.ServeHTTP(rec, req)
 
 	return rec
+}
+
+type fakeHealthchecker struct {
+	err error
+}
+
+func (f *fakeHealthchecker) CheckHealth(_ context.Context) error {
+	return f.err
+}
+
+func TestGetReadyz(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		healthErr  error
+		wantStatus int
+		wantReady  bool
+	}{
+		{
+			name:       "inventory reachable",
+			healthErr:  nil,
+			wantStatus: http.StatusOK,
+			wantReady:  true,
+		},
+		{
+			name:       "inventory down",
+			healthErr:  errInventoryDown,
+			wantStatus: http.StatusServiceUnavailable,
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			svc := server.New(&fakeInventory{}, fixedClock).
+				WithHealthchecker(&fakeHealthchecker{err: testCase.healthErr})
+			rec := do(t, newRouter(t, svc), http.MethodGet, "/readyz", nil)
+			require.Equal(t, testCase.wantStatus, rec.Code, rec.Body.String())
+
+			if testCase.wantReady {
+				var health api.Health
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &health))
+				assert.Equal(t, "ready", health.Status)
+				assert.Equal(t, server.ServiceName, health.Service)
+			}
+		})
+	}
 }
 
 func TestCreateOrder(t *testing.T) {

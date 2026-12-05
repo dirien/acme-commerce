@@ -59,6 +59,9 @@ type ServerInterface interface {
 	// (GET /products/{sku})
 	GetProduct(w http.ResponseWriter, r *http.Request, sku string)
 
+	// (GET /readyz)
+	GetReadyz(w http.ResponseWriter, r *http.Request)
+
 	// (POST /reservations)
 	CreateReservation(w http.ResponseWriter, r *http.Request)
 }
@@ -78,6 +81,11 @@ func (_ Unimplemented) ListProducts(w http.ResponseWriter, r *http.Request) {
 
 // (GET /products/{sku})
 func (_ Unimplemented) GetProduct(w http.ResponseWriter, r *http.Request, sku string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /readyz)
+func (_ Unimplemented) GetReadyz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -140,6 +148,20 @@ func (siw *ServerInterfaceWrapper) GetProduct(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetProduct(w, r, sku)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReadyz operation middleware
+func (siw *ServerInterfaceWrapper) GetReadyz(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReadyz(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -281,6 +303,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/healthz", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/readyz", wrapper.GetReadyz)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/products", wrapper.ListProducts)
 	})
 	r.Group(func(r chi.Router) {
@@ -371,6 +396,27 @@ func (response GetProduct404JSONResponse) VisitGetProductResponse(w http.Respons
 	return err
 }
 
+type GetReadyzRequestObject struct {
+}
+
+type GetReadyzResponseObject interface {
+	VisitGetReadyzResponse(w http.ResponseWriter) error
+}
+
+type GetReadyz200JSONResponse Health
+
+func (response GetReadyz200JSONResponse) VisitGetReadyzResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateReservationRequestObject struct {
 	Body *CreateReservationJSONRequestBody
 }
@@ -432,6 +478,9 @@ type StrictServerInterface interface {
 
 	// (GET /products/{sku})
 	GetProduct(ctx context.Context, request GetProductRequestObject) (GetProductResponseObject, error)
+
+	// (GET /readyz)
+	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
 
 	// (POST /reservations)
 	CreateReservation(ctx context.Context, request CreateReservationRequestObject) (CreateReservationResponseObject, error)
@@ -553,6 +602,30 @@ func (sh *strictHandler) GetProduct(w http.ResponseWriter, r *http.Request, sku 
 	}
 }
 
+// GetReadyz operation middleware
+func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
+	var request GetReadyzRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetReadyz(ctx, request.(GetReadyzRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReadyz")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReadyzResponseObject); ok {
+		if err := validResponse.VisitGetReadyzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateReservation operation middleware
 func (sh *strictHandler) CreateReservation(w http.ResponseWriter, r *http.Request) {
 	var request CreateReservationRequestObject
@@ -589,16 +662,17 @@ func (sh *strictHandler) CreateReservation(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"xFRfT9RAEP8qm9HHpj2EF+sTGqNEYwjIEyFm2Q7X5e52y8yUS730u5vdtveHKxIjKC9servz+zczKzB+",
-	"UXmHThjyFbApcaHj8SORp3CoyFdIYjF+xuGzNBVCDixk3RTaNgHCu9oSFpBf9teukuGav75FI9Am8Bn1",
-	"XMr9wox0bw2OlE6ARUvNT6P295J1sTECp+SL2sg+A6cX4/AVWYM/zGBS/7t1glOkyG9WP8Lbm9nYk4e8",
-	"ZzUkHf4u2lBiTMcZBpVarHdneFcjj0i6q7UTK82f0B7lti60zyQ8sO7Gh1IFsiFbBU6QD04ro0XP/VRp",
-	"V6ioR9GGO6eQgFiZh5rHZoHqxN2jE0+NOj49gQTukbgreJBO0klg7it0urKQw2E6SQ+Da1rKKDkrY4P9",
-	"DOcpRk+CIxHrpIAcPqH0PRiEcuUdd2a9mUzCP+OdoIsPdVXNrYlPs1sOFIYRCafXhDeQw6tsM0NZP0BZ",
-	"jxDN2TXlvGtNZVl1TJs0XGsTyKrOL36U+lfLcjpc+kv2VnDBT8kYZqVdp66JdDOm63g+V4OARLEnwUJd",
-	"N+r8y8WewGzFs7r9XUIDcAiW9AIFiSG/XIENWCHsYWDyvkM3PStUY7Kl9GF/X71g7mvD9g36XuJgUBoM",
-	"PZocPRtst6xHQC/czPml20lhe/jiyvA8EsIHQi24tWR6j5HlvS+aZ6M+ssba3R0U8mz3Mjv4F5mdb20r",
-	"LN4pQqnJsZJNlmpppVRWWDlcduvtf8UbQN++POg3Lwqdr6flWm78+xUAAP//",
+	"xFTNTtwwEH4Va9pjlCyFS9MTraoWtaoQlBNClXFmN2Z3bTOesEpXeffKTrI/JICqQuGClbXn+5lvZg3K",
+	"Lp01aNhDvgavSlzKePxMZCkcHFmHxBrjZ+w/c+0QcvBM2sygaRIgvK00YQH5ZXftKumv2esbVAxNAl9R",
+	"LrgcFvZId1rhSOkEPEuu/NOo3b1kU2yMwCnZolI8ZGDkchzekVb4S/Umdb9rwzhDivzm1QO8rZqPPbnP",
+	"e15B0uLvo/UlxnScYVApWVtzhrcV+hFJt5U0rLn+G9qj3DaFhkzCA22mNpQq0CvSLnCCvHdaKMlyYWdC",
+	"mkJEPYK23H0KCbDmRah5rJYoTswdGrZUi+PTE0jgDsm3BQ/SSToJzK1DI52GHA7TSXoYXJNcRslZGQP2",
+	"O5xnGD0JjkSskwJy+ILcZTAI9c4a35r1bjIJ/5Q1jCY+lM4ttIpPsxsfKPQjEk5vCaeQw5tsO0NZN0BZ",
+	"hxDN2TflvI2m0F60TOs0XGsSyFzrl3+Q+nft+bS/9I/sNePSPyWjn5Vm03VJJOsxXceLhegFJMJbYizE",
+	"dS3Ov10MBGZrP6+axzrUA4fGklwiI3nIL9egA1Zodj8weZfQbWaZKkx2lN7P99UL9n1j2NCgnyX2BqXB",
+	"0KPJ0bPBtst6BPTCzI1dmb0uEMqifnQ+ztobrz0fkahgK6RS6FgwyelUqx0h2y0Sd5/1I3o+EUrGnW3Z",
+	"hQU9f7RF/WySRvZxs79MQzCbgakH/yN85ztrF4sPgpArMl7wNpRipbkUmr0wuGr39GvlNIC+f3nQH5YF",
+	"GlvNyo3c+PcnAAD//w==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

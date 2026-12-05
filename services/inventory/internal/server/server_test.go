@@ -68,6 +68,18 @@ func TestHealth(t *testing.T) {
 	assert.Equal(t, server.ServiceName, health.Service)
 }
 
+func TestReadyz(t *testing.T) {
+	t.Parallel()
+
+	rec := do(t, newStore(t), http.MethodGet, "/readyz", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var health api.Health
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &health))
+	assert.Equal(t, "ready", health.Status)
+	assert.Equal(t, server.ServiceName, health.Service)
+}
+
 func TestListProducts(t *testing.T) {
 	t.Parallel()
 

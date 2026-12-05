@@ -13,6 +13,45 @@ import (
 	"github.com/dirien/acme-commerce/services/orders/internal/server"
 )
 
+func TestInventoryReserverCheckHealth(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		status  int
+		wantErr error
+	}{
+		{name: "healthy", status: http.StatusOK},
+		{name: "unhealthy", status: http.StatusServiceUnavailable, wantErr: server.ErrInventoryUnreachable},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodGet, r.Method)
+				assert.Equal(t, "/healthz", r.URL.Path)
+				w.WriteHeader(testCase.status)
+			}))
+			t.Cleanup(upstream.Close)
+
+			client, err := inventoryclient.NewClientWithResponses(upstream.URL,
+				inventoryclient.WithHTTPClient(upstream.Client()))
+			require.NoError(t, err)
+
+			err = server.NewInventoryReserver(client).CheckHealth(t.Context())
+			if testCase.wantErr == nil {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorIs(t, err, testCase.wantErr)
+		})
+	}
+}
+
 func TestInventoryReserver(t *testing.T) {
 	t.Parallel()
 

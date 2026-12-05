@@ -125,6 +125,9 @@ type ClientInterface interface {
 	// GetProduct performs a GET /products/{sku} (the `GetProduct` operationId) request.
 	GetProduct(ctx context.Context, sku string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetReadyz performs a GET /readyz (the `GetReadyz` operationId) request.
+	GetReadyz(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateReservationWithBody performs a POST /reservations (the `CreateReservation` operationId) request,
 	// with any type of body and a specified content type.
 	CreateReservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -163,6 +166,19 @@ func (c *Client) ListProducts(ctx context.Context, reqEditors ...RequestEditorFn
 // GetProduct performs a GET /products/{sku} (the `GetProduct` operationId) request.
 func (c *Client) GetProduct(ctx context.Context, sku string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProductRequest(c.Server, sku)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetReadyz performs a GET /readyz (the `GetReadyz` operationId) request.
+func (c *Client) GetReadyz(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReadyzRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -289,6 +305,33 @@ func NewGetProductRequest(server string, sku string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetReadyzRequest constructs an http.Request for the GetReadyz method
+func NewGetReadyzRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/readyz"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateReservationRequest calls the generic CreateReservation builder with application/json body
 func NewCreateReservationRequest(server string, body CreateReservationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -387,6 +430,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetProductWithResponse(ctx context.Context, sku string, reqEditors ...RequestEditorFn) (*GetProductResponse, error)
+
+	// GetReadyzWithResponse performs a GET /readyz (the `GetReadyz` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetReadyzWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadyzResponse, error)
 
 	// CreateReservationWithBodyWithResponse performs a POST /reservations (the `CreateReservation` operationId) request,
 	// with any type of body and a specified content type.
@@ -529,6 +577,47 @@ func (r GetProductResponse) ContentType() string {
 	return ""
 }
 
+type GetReadyzResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Health
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetReadyzResponse) GetJSON200() *Health {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetReadyzResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReadyzResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReadyzResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReadyzResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateReservationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -615,6 +704,17 @@ func (c *ClientWithResponses) GetProductWithResponse(ctx context.Context, sku st
 		return nil, err
 	}
 	return ParseGetProductResponse(rsp)
+}
+
+// GetReadyzWithResponse performs a GET /readyz (the `GetReadyz` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetReadyzWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadyzResponse, error) {
+	rsp, err := c.GetReadyz(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReadyzResponse(rsp)
 }
 
 // CreateReservationWithBodyWithResponse performs a POST /reservations (the `CreateReservation` operationId) request,
@@ -718,6 +818,32 @@ func ParseGetProductResponse(rsp *http.Response) (*GetProductResponse, error) {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetReadyzResponse parses an HTTP response from a GetReadyzWithResponse call
+func ParseGetReadyzResponse(rsp *http.Response) (*GetReadyzResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReadyzResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Health
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	}
 
