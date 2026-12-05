@@ -88,7 +88,8 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("mount OpenAPI: %w", err)
 	}
 
-	svc := server.New(server.NewInventoryReserver(inventory), time.Now)
+	reserver := server.NewInventoryReserver(inventory)
+	svc := server.New(reserver, time.Now).WithHealthchecker(reserver)
 	api.HandlerFromMux(api.NewStrictHandler(svc, nil), router.With(validator))
 
 	handler := httpx.Logging(log, httpx.ServerHeader("acme-orders", router))

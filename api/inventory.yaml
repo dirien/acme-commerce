@@ -13,6 +13,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /readyz:
+    get:
+      operationId: getReadyz
+      responses:
+        "200":
+          description: Service is ready to accept traffic.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
   /products:
     get:
       operationId: listProducts

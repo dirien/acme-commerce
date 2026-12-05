@@ -13,7 +13,10 @@ import (
 // ServiceName is reported by the health endpoint.
 const ServiceName = "inventory"
 
-const healthy = "ok"
+const (
+	healthy = "ok"
+	ready   = "ready"
+)
 
 var _ api.StrictServerInterface = (*Server)(nil)
 
@@ -30,6 +33,11 @@ func New(st *store.Store) *Server {
 // GetHealth reports that the service is up.
 func (s *Server) GetHealth(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: healthy, Service: ServiceName}, nil
+}
+
+// GetReadyz reports that the service is ready to accept traffic.
+func (s *Server) GetReadyz(context.Context, api.GetReadyzRequestObject) (api.GetReadyzResponseObject, error) {
+	return api.GetReadyz200JSONResponse{Status: ready, Service: ServiceName}, nil
 }
 
 // ListProducts returns the whole catalog.

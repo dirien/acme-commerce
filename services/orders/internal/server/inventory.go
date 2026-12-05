@@ -13,6 +13,9 @@ import (
 // ErrReservationFailed means inventory did not reserve the stock.
 var ErrReservationFailed = errors.New("reservation failed")
 
+// ErrInventoryUnreachable means the health check against inventory failed.
+var ErrInventoryUnreachable = errors.New("inventory unreachable")
+
 // InventoryReserver reserves stock through the generated inventory client.
 type InventoryReserver struct {
 	client inventoryclient.ClientWithResponsesInterface
@@ -21,6 +24,20 @@ type InventoryReserver struct {
 // NewInventoryReserver returns a Reserver backed by the inventory API.
 func NewInventoryReserver(client inventoryclient.ClientWithResponsesInterface) *InventoryReserver {
 	return &InventoryReserver{client: client}
+}
+
+// CheckHealth calls inventory's /healthz to verify it is reachable.
+func (r *InventoryReserver) CheckHealth(ctx context.Context) error {
+	res, err := r.client.GetHealthWithResponse(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInventoryUnreachable, err)
+	}
+
+	if res.StatusCode() != http.StatusOK {
+		return fmt.Errorf("%w: inventory returned %d", ErrInventoryUnreachable, res.StatusCode())
+	}
+
+	return nil
 }
 
 // Reserve asks inventory to take item.Quantity units of item.Sku out of stock.
